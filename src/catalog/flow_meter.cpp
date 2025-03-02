@@ -23,14 +23,16 @@ int64_t now_ms() {
 
 reading flow_meter::read(const point& p) {
     int32_t raw = read_raw(p.reg);
-    // apply calibration: bias, then scale
-    double value = (raw + offset_) * scale_;
+    // fix: offset is an engineering-unit bias, so scale the raw count first and
+    // then add the offset. The v1 order (raw + offset) * scale scaled the bias
+    // too, which drifted the reading as scale_ changed.
+    double value = raw * scale_ + offset_;
     return reading{value, now_ms()};
 }
 
 void flow_meter::write(const point& p, reading r) {
-    // invert calibration before pushing to the register
-    int32_t raw = static_cast<int32_t>(r.value / scale_ - offset_);
+    // invert in the matching order: subtract offset, then unscale
+    int32_t raw = static_cast<int32_t>((r.value - offset_) / scale_);
     (void)p;
     (void)raw;
     // TODO: push raw to the bus
