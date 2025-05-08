@@ -8,26 +8,29 @@ ReachTracker::ReachTracker(int64_t timeout_ms, std::shared_ptr<clock> clk)
 
 void ReachTracker::mark(const std::string& instrument) {
     auto& s = states_[instrument];
-    s.last_mono = clock_->now_ms();  // still wall clock here; final switches it
+    // fix: measure the response gap with the monotonic clock. now_ms() jumps on
+    // NTP steps / manual clock changes, which used to mark a live instrument
+    // dead (or a dead one alive) for one sweep. Event timestamps still use wall
+    // time; only the elapsed comparison is monotonic.
+    s.last_mono = clock_->mono_ms();
     s.seen = true;
 }
 
-// v2: compare each instrument's silence against the timeout and emit a
-// transition when it crosses. A later mark() flips it back to Responding.
 std::vector<reach_change> ReachTracker::sweep() {
     std::vector<reach_change> out;
-    int64_t now = clock_->now_ms();
+    int64_t mono = clock_->mono_ms();
+    int64_t wall = clock_->now_ms();
     for (auto& kv : states_) {
         auto& s = kv.second;
         if (!s.seen) {
             continue;
         }
-        bool alive = (now - s.last_mono) <= timeout_ms_;
+        bool alive = (mono - s.last_mono) <= timeout_ms_;
         reachability want =
             alive ? reachability::Responding : reachability::NotResponding;
         if (want != s.current) {
             s.current = want;
-            out.push_back({kv.first, want, now});
+            out.push_back({kv.first, want, wall});
         }
     }
     return out;
