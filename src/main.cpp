@@ -1,4 +1,6 @@
 // src/main.cpp
+#include <atomic>
+#include <csignal>
 #include <map>
 #include <memory>
 #include <string>
@@ -13,6 +15,19 @@
 #include "settings/settings.h"
 
 using namespace poller;
+
+namespace {
+// Signal handlers must be trivial. Point at the running scheduler and flip it
+// off; run() returns from its loop and main unwinds normally (RAII closes the
+// zmq socket, etc.).
+scheduler* g_sched = nullptr;
+
+void on_signal(int /*sig*/) {
+    if (g_sched != nullptr) {
+        g_sched->stop();
+    }
+}
+}  // namespace
 
 int main(int argc, char** argv) {
     bool show_help = false;
@@ -64,8 +79,17 @@ int main(int argc, char** argv) {
     sched.watch(point{"fm1", "flow", 100});
     sched.watch(point{"fm1", "totalizer", 101});
 
+    // Graceful shutdown: SIGINT/SIGTERM stop the loop instead of killing us
+    // mid-tick, so the socket and instruments tear down cleanly.
+    g_sched = &sched;
+    std::signal(SIGINT, on_signal);
+    std::signal(SIGTERM, on_signal);
+
     LOG_INFO("device-poller up: bus {}:{} interval {}ms, {} points",
              cfg.bus_address, cfg.bus_port, cfg.interval_ms, sched.watched());
     sched.run();
+
+    g_sched = nullptr;
+    LOG_INFO("device-poller stopped");
     return 0;
 }
