@@ -6,17 +6,27 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 
 namespace {
 
-// Fake device with a handful of registers. Values are made up but stable-ish per reg.
+// Fake device with a handful of registers. Drift + interval are tunable via env so a
+// test/demo can make it look busy or quiet without a rebuild.
 class fake_instrument : public instrument {
 public:
+    fake_instrument() {
+        if (const char* d = std::getenv("FAKE_DRIFT"))
+            drift_ = std::atof(d);
+        if (const char* i = std::getenv("FAKE_INTERVAL_MS"))
+            interval_ms_ = std::atoll(i);
+    }
+
     reading read(const point& p) override {
-        // deterministic-ish per register so reads look like a live sensor.
+        // quantise time to the read interval so values only move once per tick.
+        double tick = interval_ms_ > 0 ? std::floor(now_ms() / double(interval_ms_)) : now_ms();
         double base = 10.0 * (p.reg + 1);
-        double wobble = std::sin(seconds() + p.reg);
+        double wobble = drift_ * std::sin(tick + p.reg);
         std::string value = std::to_string(base + wobble);
         return {value, std::to_string(now_ms())};
     }
@@ -26,10 +36,9 @@ public:
     }
 
 private:
-    static double seconds() {
-        using namespace std::chrono;
-        return duration<double>(steady_clock::now().time_since_epoch()).count();
-    }
+    double drift_ = 1.0;
+    long long interval_ms_ = 1000;
+
     static long long now_ms() {
         using namespace std::chrono;
         return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
