@@ -6,8 +6,8 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
-#include <string>
 
 namespace {
 
@@ -27,8 +27,8 @@ public:
         double tick = interval_ms_ > 0 ? std::floor(now_ms() / double(interval_ms_)) : now_ms();
         double base = 10.0 * (p.reg + 1);
         double wobble = drift_ * std::sin(tick + p.reg);
-        std::string value = std::to_string(base + wobble);
-        return {value, std::to_string(now_ms())};
+        // fix: reading is a value (double) + int64 ts, not stringified — no more std::to_string.
+        return reading{base + wobble, now_ms()};
     }
 
     void write(const point&, reading) override {
@@ -37,9 +37,9 @@ public:
 
 private:
     double drift_ = 1.0;
-    long long interval_ms_ = 1000;
+    std::int64_t interval_ms_ = 1000;
 
-    static long long now_ms() {
+    static std::int64_t now_ms() {
         using namespace std::chrono;
         return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
     }
