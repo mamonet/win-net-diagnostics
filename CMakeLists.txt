@@ -29,3 +29,28 @@ target_link_libraries(device-poller
         nlohmann_json::nlohmann_json
         spdlog::spdlog
         Boost::program_options)
+
+# tests are opt-out; Catch2 links the engine translation units minus main().
+option(BUILD_TESTS "Build Catch2 unit tests" ON)
+if(BUILD_TESTS)
+    enable_testing()
+    find_package(Catch2 3 CONFIG REQUIRED)
+
+    # engine sources without main.cpp so the test runner owns entry.
+    set(TEST_ENGINE_SRC ${POLLER_SRC})
+    list(FILTER TEST_ENGINE_SRC EXCLUDE REGEX "src/main\\.cpp$")
+
+    file(GLOB TEST_SRC CONFIGURE_DEPENDS tests/*.cpp)
+    add_executable(poller-tests ${TEST_SRC} ${TEST_ENGINE_SRC})
+    target_include_directories(poller-tests PRIVATE src)
+    target_link_libraries(poller-tests
+        PRIVATE
+            Catch2::Catch2
+            cppzmq
+            nlohmann_json::nlohmann_json
+            spdlog::spdlog
+            Boost::program_options)
+
+    include(Catch)
+    catch_discover_tests(poller-tests)
+endif()
