@@ -1,0 +1,8 @@
+# final repo path: .gitignore
+build/
+*.o
+.cache/
+CMakeCache.txt
+.ninja_deps
+.ninja_log
+compile_commands.json
